@@ -1,0 +1,74 @@
+services:
+
+  # ---------------------------------------------------------------
+  # Postgres database - its own container, its own data volume
+  # ---------------------------------------------------------------
+  db:
+    image: postgres:16-alpine   
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    ports:
+      # HOST_PORT : CONTAINER_PORT
+      # 5433 on your machine -> 5432 inside the container (Postgres's real port)
+      # Using 5433 on the host avoids colliding with your office Postgres on 5432
+      - "${DB_HOST_PORT}:5432"
+    volumes:
+      # Named volume: Postgres's actual data files live here, OUTSIDE the
+      # container's temporary filesystem. Survives container restarts/rebuilds.
+      - db_data:/var/lib/postgresql/data
+      # Init script: runs ONCE, only when the data directory is empty
+      # (i.e. first-ever startup). Creates the todo table automatically.
+      - ./backend/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      # Lets other services (backend) wait until Postgres is actually
+      # ready to accept connections, not just "container started"
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------
+  # Backend - Express API
+  # ---------------------------------------------------------------
+  backend:
+    build: ./backend        # builds using backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME}
+      DB_HOST: ${DB_HOST}   # = "db", the service name above, NOT localhost
+      DB_PORT: 5432          # internal container port, always 5432 regardless of host mapping
+    ports:
+      - "5000:5000"
+    volumes:
+      # Bind mount: your local backend/ folder is live-linked into the container.
+      # Edit a file on your machine -> container sees it instantly -> nodemon restarts.
+      - ./backend:/app
+      # Anonymous volume: protects the container's own node_modules from being
+      # overwritten by your local (Windows) node_modules, which may have
+      # different native binaries than Linux-inside-Docker needs.
+      - /app/node_modules
+    depends_on:
+      db:
+        condition: service_healthy   # wait for Postgres to be ready, not just "started"
+
+  # ---------------------------------------------------------------
+  # Frontend - Vite dev server
+  # ---------------------------------------------------------------
+  frontend:
+    build: ./frontend       # builds using frontend/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+
+volumes:
+  db_data:   

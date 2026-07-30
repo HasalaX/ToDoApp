@@ -1,0 +1,34 @@
+# ---- Environment / secrets ----
+# Never commit real credentials. Keep an .env.example instead if you want
+# to share which variables are needed, without the actual values.
+.env
+.env.*
+!.env.example
+
+# ---- Node / npm (backend + frontend) ----
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json.bak
+
+# ---- Build output ----
+frontend/dist/
+frontend/build/
+backend/dist/
+
+# ---- Vite ----
+frontend/.vite/
+
+# ---- Editor / OS junk ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ---- Docker ----
+# Local override files some people add for personal tweaks - don't share these
+docker-compose.override.yml
+
+# ---- Logs ----
+*.log
